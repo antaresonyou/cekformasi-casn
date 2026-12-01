@@ -1,4 +1,8 @@
 export const EXTENDED_MAJOR_ALIASES = {
+  'S-1 Pendidikan Guru Sekolah Dasar': ['pgsd', 'guru sd', 'pendidikan dasar'],
+  'SLTA Sederajat': ['sma', 'smk', 'slta', 'paket c', 'lulusan sma', 'man'],
+  'S-1 Hukum': ['hukum', 'sh', 'fh', 'legal'],
+  'S-1 Teknik Informatika': ['ti', 'it', 'informatika', 'cs', 'komputer'],
   'S-1 Pendidikan Agama Islam': ['pai', 'guru agama', 'pendidikan agama islam', 'agama islam'],
   'S-1 Pendidikan Jasmani Kesehatan dan Rekreasi (PJOK)': ['pjok', 'penjas', 'guru olahraga', 'olahraga'],
   'S-1 Bimbingan dan Konseling': ['bk', 'guru bk', 'bimbingan konseling'],

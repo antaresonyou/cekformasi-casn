@@ -567,7 +567,10 @@ function renderComboboxDropdown() {
 
 function selectMajor(majorName) {
   const normInput = normalizeText(majorName);
-  const canonical = getMajorOptions().find((m) => normalizeText(m.name) === normInput);
+  const options = getMajorOptions();
+  const canonical =
+    options.find((m) => normalizeText(m.name) === normInput) ||
+    searchMajors(options, majorName, 'Semua')[0];
   const finalName = canonical ? canonical.name : majorName;
 
   state.selectedMajor = finalName;
