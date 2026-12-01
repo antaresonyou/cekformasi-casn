@@ -28,11 +28,11 @@ npm test
 Proyek ini sudah menyertakan Serverless Functions di folder `api/` dan `vercel.json`:
 1. Push repository ini ke GitHub.
 2. Buka [vercel.com](https://vercel.com) → **Add New Project** → pilih repo Anda.
-3. Biarkan **Framework Preset = Other**, **Build Command** kosong, dan **Output Directory** kosong → klik **Deploy**.
-4. Vercel otomatis menyajikan file statis, endpoint `/api/formasi` (dengan CDN edge cache 15 menit), dan `/health`.
+3. `vercel.json` otomatis menjalankan `npm run build` (menghasilkan `public/`), menyajikan aset statis dari CDN, dan melayani `/api/*` lewat Serverless Functions.
+4. Klik **Deploy**.
 
 ### Opsi 2: Railway / Render / Fly.io / VPS (Server Node.js)
-Aplikasi juga dapat dijalankan sebagai server Node.js (`node server.mjs`):
+Aplikasi juga dapat dijalankan sebagai server Node.js (`node bin/server.mjs`):
 - **Start command**: `npm start`
 - **Host / Port**: otomatis membaca `process.env.PORT || 4173` dan listen di `0.0.0.0` (dapat diubah via `HOST`).
 - **Healthcheck**: `GET /health`

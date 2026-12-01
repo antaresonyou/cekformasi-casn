@@ -4,19 +4,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
-import { createAutoSyncService } from './src/autoSyncService.js';
-import { fetchSscasnFormasi, fetchSscasnPendidikan } from './src/sscasnSync.js';
+import { createAutoSyncService } from '../src/autoSyncService.js';
+import { fetchSscasnFormasi, fetchSscasnPendidikan } from '../src/sscasnSync.js';
 
 const gzipAsync = promisify(zlib.gzip);
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __rootDir = path.resolve(path.dirname(__filename), '..');
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '0.0.0.0';
 const ADMIN_REFRESH_TOKEN = process.env.REFRESH_ADMIN_TOKEN || '';
 
 const autoSync = createAutoSyncService({
-  snapshotPath: path.join(__dirname, 'data', 'live-cache.json')
+  snapshotPath: path.join(__rootDir, 'data', 'live-cache.json')
 });
 
 const MIME_TYPES = {
@@ -120,9 +120,9 @@ const server = http.createServer(async (req, res) => {
     if (relPath === '/') relPath = '/index.html';
 
     const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-    const fullPath = path.join(__dirname, safePath);
+    const fullPath = path.join(__rootDir, safePath);
 
-    if (!fullPath.startsWith(__dirname)) {
+    if (!fullPath.startsWith(__rootDir)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Forbidden');
       return;
