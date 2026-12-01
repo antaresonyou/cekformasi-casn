@@ -22,8 +22,17 @@ Buka `http://127.0.0.1:4173/`.
 npm test
 ```
 
-## Deploy Online (Railway / Render / Fly.io / VPS)
-Aplikasi berjalan sebagai server Node.js (`node server.mjs`) agar dapat menjadi proxy bebas-CORS ke API BKN:
+## Deploy Online
+
+### Opsi 1: Vercel (Paling Praktis)
+Proyek ini sudah menyertakan Serverless Functions di folder `api/` dan `vercel.json`:
+1. Push repository ini ke GitHub.
+2. Buka [vercel.com](https://vercel.com) → **Add New Project** → pilih repo Anda.
+3. Biarkan **Framework Preset = Other**, **Build Command** kosong, dan **Output Directory** kosong → klik **Deploy**.
+4. Vercel otomatis menyajikan file statis, endpoint `/api/formasi` (dengan CDN edge cache 15 menit), dan `/health`.
+
+### Opsi 2: Railway / Render / Fly.io / VPS (Server Node.js)
+Aplikasi juga dapat dijalankan sebagai server Node.js (`node server.mjs`):
 - **Start command**: `npm start`
 - **Host / Port**: otomatis membaca `process.env.PORT || 4173` dan listen di `0.0.0.0` (dapat diubah via `HOST`).
 - **Healthcheck**: `GET /health`
