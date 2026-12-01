@@ -20,12 +20,22 @@ export function createAutoSyncService({
   let inFlightPromise = null;
   let lastUpstreamAttemptAt = 0;
 
+  function isRealLiveRecord(rec) {
+    return Boolean(
+      rec &&
+      Array.isArray(rec.items) &&
+      rec.items.length > 0 &&
+      (rec.source === 'sscasn_live' || rec.source === 'sscasn_snapshot') &&
+      rec.fetchedAt
+    );
+  }
+
   async function readSnapshot() {
     if (!snapshotPath) return null;
     try {
       const raw = await fs.readFile(snapshotPath, 'utf8');
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+      if (isRealLiveRecord(parsed)) {
         return parsed;
       }
     } catch {
@@ -107,7 +117,7 @@ export function createAutoSyncService({
     } catch (err) {
       const liveError = err?.message || 'Gagal mengambil data live SSCASN 2026.';
 
-      if (memoryCache?.data?.items?.length > 0) {
+      if (isRealLiveRecord(memoryCache?.data)) {
         const snapshotData = {
           ...memoryCache.data,
           source: 'sscasn_snapshot'

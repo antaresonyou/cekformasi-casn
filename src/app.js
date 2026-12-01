@@ -379,7 +379,12 @@ async function autoSyncLiveData({ forceRefresh = false } = {}) {
     const payload = await res.json();
     const items = Array.isArray(payload?.items) ? payload.items : [];
 
-    if ((payload.source === 'sscasn_live' || payload.source === 'sscasn_snapshot') && items.length > 0) {
+    const isRealSync =
+      (payload.source === 'sscasn_live' ||
+        (payload.source === 'sscasn_snapshot' && Boolean(payload.fetchedAt))) &&
+      items.length > 0;
+
+    if (isRealSync) {
       state.dataset = items;
       state.isCustomDataset = false;
       savedBrowserLiveSnapshot = { fetchedAt: payload.fetchedAt, items };

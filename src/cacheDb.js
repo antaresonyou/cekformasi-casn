@@ -32,7 +32,7 @@ export async function loadBrowserLiveSnapshot() {
       const req = tx.objectStore(STORE_NAME).get(LIVE_SNAPSHOT_KEY);
       req.onsuccess = () => {
         const val = req.result;
-        if (val && Array.isArray(val.items) && val.items.length > 0) {
+        if (val && Array.isArray(val.items) && val.items.length > 0 && val.fetchedAt) {
           resolve(val);
         } else {
           resolve(null);

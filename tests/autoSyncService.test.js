@@ -95,15 +95,23 @@ test('autoSyncService caches live SSCASN 2026 response and serves snapshot if BK
 
 test('autoSyncService falls back to built-in reference dataset if BKN is unreachable and no snapshot exists', async () => {
   const service = createAutoSyncService({
+    cacheTtlMs: 60_000,
+    failureBackoffMs: 0,
     fetchImpl: async () => {
       throw new Error('fetch failed');
     },
     fallbackItems: [{ id: 'REF-1', instansi: 'Kementerian Contoh', pendidikan: ['S-1 Ilmu Hukum'], jumlahFormasi: 5 }]
   });
 
-  const res = await service.getFormasi();
-  assert.equal(res.source, 'fallback_sample');
-  assert.equal(res.count, 1);
-  assert.equal(res.items[0].id, 'REF-1');
-  assert.match(res.liveError, /fetch failed/);
+  const first = await service.getFormasi();
+  assert.equal(first.source, 'fallback_sample');
+  assert.equal(first.fetchedAt, null);
+  assert.equal(first.count, 1);
+  assert.equal(first.items[0].id, 'REF-1');
+  assert.match(first.liveError, /fetch failed/);
+
+  // Repeated failure must NEVER promote fallback_sample into sscasn_snapshot
+  const second = await service.getFormasi({ forceRefresh: true, bypassCooldown: true });
+  assert.equal(second.source, 'fallback_sample');
+  assert.equal(second.fetchedAt, null);
 });
