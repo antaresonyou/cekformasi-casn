@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CekFormasi CASN — Cari Instansi &amp; Jabatan CPNS / PPPK Sesuai Jurusan</title>
+  <meta name="description" content="Cari instansi dan jabatan CASN (CPNS &amp; PPPK) sesuai jurusan pendidikan Anda. Dilengkapi filter cara seleksi (Full CAT vs Wawancara), syarat TOEFL, usia, lokasi, dan perbandingan formasi." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="CekFormasi CASN — Cari Formasi CPNS &amp; PPPK Sesuai Jurusan" />
+  <meta property="og:description" content="Masukkan jurusanmu untuk melihat instansi tujuan, kuota, gaji, tahapan seleksi, syarat TOEFL/usia, dan bandingkan hingga 4 formasi sekaligus." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23b91c1c'/%3E%3Cstop offset='100%25' stop-color='%230f4c81'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='28'%3EID%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">ID</div>
+          <div>
+            <div class="brand-title">CekFormasi CASN</div>
+            <div class="brand-subtitle">Pencari Instansi &amp; Jabatan CPNS / PPPK Berbasis Jurusan</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="openImportBtn" class="btn btn-outline">
+            <span aria-hidden="true">&#8682;</span> Sinkron / Impor Data
+          </button>
+          <a href="https://sscasn.bkn.go.id" target="_blank" rel="noopener noreferrer" class="btn btn-primary-soft">
+            Portal SSCASN BKN &#8599;
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container">
+          <div class="hero-copy">
+            <span class="hero-pill" id="datasetBadge">Dataset Simulasi Referensi (50 Formasi • 24 Instansi)</span>
+            <h1>Masukkan jurusanmu, lihat ke mana saja kamu bisa daftar CASN.</h1>
+            <p>
+              Ketik atau pilih jurusan pendidikan dari dropdown di bawah untuk langsung menemukan daftar kementerian, lembaga, dan pemerintah daerah beserta kuota, estimasi gaji, dan syaratnya.
+            </p>
+          </div>
+
+          <div class="search-card">
+            <div class="jenjang-row" role="group" aria-label="Filter Jenjang Pendidikan">
+              <span class="jenjang-label">Jenjang:</span>
+              <div class="jenjang-pills" id="jenjangPills">
+                <button type="button" class="pill active" data-jenjang="Semua">Semua</button>
+                <button type="button" class="pill" data-jenjang="SMA/SMK">SMA/SMK</button>
+                <button type="button" class="pill" data-jenjang="D-III">D-III</button>
+                <button type="button" class="pill" data-jenjang="D-IV">D-IV</button>
+                <button type="button" class="pill" data-jenjang="S-1">S-1</button>
+                <button type="button" class="pill" data-jenjang="Profesi">Profesi</button>
+                <button type="button" class="pill" data-jenjang="S-2">S-2</button>
+              </div>
+            </div>
+
+            <div class="combobox-wrap" id="majorComboboxWrap">
+              <label for="majorInput" class="sr-only">Jurusan Pendidikan</label>
+              <div class="combobox-field">
+                <span class="combobox-icon" aria-hidden="true">&#128269;</span>
+                <input
+                  id="majorInput"
+                  type="text"
+                  class="combobox-input"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="majorListbox"
+                  autocomplete="off"
+                  placeholder="Ketik atau pilih jurusan (cth: Teknik Informatika, Akuntansi, Hukum, PGSD, SMA)..."
+                />
+                <button
+                  type="button"
+                  id="clearMajorBtn"
+                  class="icon-btn hidden"
+                  aria-label="Hapus jurusan"
+                  title="Hapus pilihan"
+                >&times;</button>
+                <button
+                  type="button"
+                  id="toggleDropdownBtn"
+                  class="icon-btn chevron-btn"
+                  aria-label="Buka daftar jurusan"
+                  title="Lihat semua jurusan"
+                >&#9662;</button>
+              </div>
+
+              <ul
+                id="majorListbox"
+                class="combobox-dropdown hidden"
+                role="listbox"
+                aria-label="Daftar Pilihan Jurusan"
+              ></ul>
+            </div>
+
+            <div class="quick-majors">
+              <span class="quick-label">Populer:</span>
+              <div class="quick-chips" id="quickChips">
+                <button type="button" class="chip" data-major="S-1 Teknik Informatika">S-1 Teknik Informatika</button>
+                <button type="button" class="chip" data-major="S-1 Akuntansi">S-1 Akuntansi</button>
+                <button type="button" class="chip" data-major="S-1 Ilmu Hukum">S-1 Ilmu Hukum</button>
+                <button type="button" class="chip" data-major="S-1 Manajemen">S-1 Manajemen</button>
+                <button type="button" class="chip" data-major="S-1 Pendidikan Guru Sekolah Dasar (PGSD)">S-1 PGSD</button>
+                <button type="button" class="chip" data-major="D-III Keperawatan">D-III Keperawatan</button>
+                <button type="button" class="chip" data-major="SMA / SMK Sederajat">SMA / SMK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace container">
+        <div class="notice-banner" id="dataNoticeBanner">
+          <div>
+            <strong>Info Dataset:</strong> <span id="dataNoticeText"></span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button type="button" id="refreshLiveBtn" class="btn-link">Sinkron Ulang Live</button>
+            <button type="button" id="resetDatasetBtn" class="btn-link hidden">Kembalikan Data Otomatis</button>
+          </div>
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-card">
+            <div class="stat-label">Instansi Dapat Dilamar</div>
+            <div class="stat-value" id="statInstansi">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Formasi Jabatan Cocok</div>
+            <div class="stat-value" id="statJabatan">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Kuota Kebutuhan</div>
+            <div class="stat-value" id="statKuota">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Rentang Estimasi Gaji</div>
+            <div class="stat-value stat-value-sm" id="statGaji">-</div>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="view-tabs" role="tablist" aria-label="Mode Tampilan Hasil">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-view="instansi" id="tabInstansi">
+              Instansi Tujuan (<span id="countInstansiTab">0</span>)
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-view="formasi" id="tabFormasi">
+              Daftar Formasi (<span id="countFormasiTab">0</span>)
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-view="saved" id="tabSaved">
+              &#9733; Tersimpan (<span id="countSavedTab">0</span>)
+            </button>
+          </div>
+
+          <div class="filters-row">
+            <input
+              type="search"
+              id="keywordInput"
+              class="filter-input"
+              placeholder="Filter instansi, jabatan, atau kota..."
+              aria-label="Filter hasil"
+            />
+            <select id="provinsiFilter" class="filter-select" aria-label="Filter wilayah atau provinsi">
+              <option value="Semua">Semua Wilayah / Provinsi</option>
+            </select>
+            <input
+              type="number"
+              id="usiaInput"
+              class="filter-input"
+              min="17"
+              max="65"
+              placeholder="Usia Anda (cth: 28)"
+              aria-label="Filter berdasarkan usia pelamar"
+            />
+            <select id="pengadaanFilter" class="filter-select" aria-label="Filter jenis pengadaan">
+              <option value="Semua">Semua Pengadaan</option>
+              <option value="CPNS">CPNS</option>
+              <option value="PPPK Teknis">PPPK Teknis</option>
+              <option value="PPPK Guru">PPPK Guru</option>
+              <option value="PPPK Nakes">PPPK Nakes</option>
+            </select>
+            <select id="kategoriFilter" class="filter-select" aria-label="Filter kategori instansi">
+              <option value="Semua">Semua Kategori</option>
+              <option value="Kementerian">Kementerian</option>
+              <option value="Lembaga Negara">Lembaga Negara</option>
+              <option value="Pemda">Pemda (Prov/Kota)</option>
+            </select>
+            <select id="formasiFilter" class="filter-select" aria-label="Filter jenis formasi">
+              <option value="Semua">Semua Formasi</option>
+              <option value="Umum">Umum</option>
+              <option value="Lulusan Terbaik (Cumlaude)">Cumlaude</option>
+              <option value="Disabilitas">Disabilitas</option>
+              <option value="Putra/Putri Kalimantan">Putra/Putri Kalimantan</option>
+              <option value="Putra/Putri Papua">Putra/Putri Papua</option>
+            </select>
+            <select id="seleksiFilter" class="filter-select" aria-label="Filter cara seleksi">
+              <option value="Semua">Semua Cara Seleksi</option>
+              <option value="cat_only">Full CAT (Tanpa Tes Tambahan)</option>
+              <option value="no_interview">Tanpa Wawancara</option>
+              <option value="Wawancara">Ada Wawancara</option>
+              <option value="SKB CAT BKN">Ada SKB CAT BKN</option>
+              <option value="Psikotes">Ada Psikotes</option>
+              <option value="Kesamaptaan / Fisik">Ada Kesamaptaan / Fisik</option>
+              <option value="Praktik Kerja / Uji Teknis">Ada Praktik / Uji Teknis</option>
+              <option value="Tes Bahasa Asing">Ada Tes Bahasa Asing</option>
+            </select>
+            <select id="syaratFilter" class="filter-select" aria-label="Filter persyaratan khusus">
+              <option value="Semua">Semua Syarat</option>
+              <option value="no_toefl">Tanpa TOEFL / IELTS</option>
+              <option value="require_toefl">Wajib TOEFL / IELTS</option>
+              <option value="no_experience">Tanpa Syarat Pengalaman</option>
+              <option value="no_str_serdik">Tanpa Syarat STR / Serdik</option>
+              <option value="no_physical">Tanpa Tes Fisik / Tinggi Badan</option>
+              <option value="no_extra">Syarat Minimal (Bebas Semua di Atas)</option>
+            </select>
+            <select id="sortFilter" class="filter-select" aria-label="Urutkan hasil">
+              <option value="kuota_desc">Urut: Kuota Terbanyak</option>
+              <option value="gaji_desc">Urut: Gaji Tertinggi</option>
+              <option value="instansi_asc">Urut: Instansi A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="activeSelectionBar" class="active-selection hidden">
+          <div id="activeSelectionText"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" id="shareLinkBtn" class="btn-link">Salin Link Pencarian</button>
+            <button type="button" id="resetFiltersBtn" class="btn-link">Reset Semua Filter</button>
+          </div>
+        </div>
+
+        <div id="resultsContainer" class="results-container"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>CekFormasi CASN • Alat bantu pencarian independen (bukan situs resmi BKN).</span>
+        <span>Selalu verifikasi pengumuman final instansi di <a href="https://sscasn.bkn.go.id" target="_blank" rel="noopener noreferrer">sscasn.bkn.go.id</a> sebelum mendaftar.</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-badges" id="detailBadges"></div>
+          <h2 id="detailTitle">Detail Formasi</h2>
+          <p class="modal-subtitle" id="detailInstansi"></p>
+        </div>
+        <button type="button" class="icon-btn modal-close" id="closeDetailBtn" aria-label="Tutup detail">&times;</button>
+      </div>
+      <div class="modal-body" id="detailBody"></div>
+      <div class="modal-footer" id="detailFooter"></div>
+    </div>
+  </div>
+
+  <!-- Import & Sync Modal -->
+  <div id="importModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="importTitle">Sinkronisasi SSCASN &amp; Impor Dataset</h2>
+          <p class="modal-subtitle">
+            Tarik data langsung dari API publik SSCASN BKN (lewat server lokal) atau impor file JSON/CSV Anda sendiri.
+          </p>
+        </div>
+        <button type="button" class="icon-btn modal-close" id="closeImportBtn" aria-label="Tutup impor">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-mode-tabs" role="tablist">
+          <button type="button" class="tab-btn active" id="modeImportTab" data-import-mode="file">Impor JSON / CSV</button>
+          <button type="button" class="tab-btn" id="modeSyncTab" data-import-mode="sync">Sinkron SSCASN Live</button>
+        </div>
+
+        <div id="importFilePanel">
+          <div class="import-toolbar">
+            <label class="btn btn-outline file-upload-btn">
+              Pilih File (.json / .csv)
+              <input type="file" id="importFileInput" accept=".json,.csv,application/json,text/csv" hidden />
+            </label>
+            <button type="button" id="loadSampleCsvBtn" class="btn btn-outline">Isi Contoh CSV</button>
+            <button type="button" id="loadSampleJsonBtn" class="btn btn-outline">Isi Contoh JSON SSCASN</button>
+          </div>
+
+          <label for="importTextarea" class="field-label">Tempel JSON atau CSV di sini:</label>
+          <textarea
+            id="importTextarea"
+            class="import-textarea"
+            rows="9"
+            placeholder='Contoh CSV:
+instansi,jabatan,pendidikan,lokasi,jumlah_formasi,jenis_pengadaan,tahapan_seleksi,gaji_min,gaji_max
+Kementerian Keuangan,Pranata Komputer Ahli Pertama,S-1 Teknik Informatika;S-1 Sistem Informasi,Jakarta Pusat,25,CPNS,SKD (CAT BKN);SKB CAT BKN;Psikotes;Wawancara,9000000,14000000'
+          ></textarea>
+        </div>
+
+        <div id="importSyncPanel" class="hidden">
+          <div class="sync-grid">
+            <div>
+              <label for="syncYearInput" class="field-label">Tahun Seleksi</label>
+              <select id="syncYearInput" class="filter-select">
+                <option value="2026" selected>2026 (Terbaru)</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+              </select>
+            </div>
+            <div>
+              <label for="syncTingkatInput" class="field-label">Tingkat Pendidikan</label>
+              <select id="syncTingkatInput" class="filter-select">
+                <option value="ALL" selected>Semua Tingkat (All)</option>
+                <option value="15">SLTA / SMA / SMK (15)</option>
+                <option value="30">D-III (30)</option>
+                <option value="35">D-IV (35)</option>
+                <option value="40">S-1 / Sarjana (40)</option>
+                <option value="45">Profesi (45)</option>
+                <option value="50">S-2 / Magister (50)</option>
+              </select>
+            </div>
+            <div>
+              <label for="syncPengadaanInput" class="field-label">Jenis Pengadaan</label>
+              <select id="syncPengadaanInput" class="filter-select">
+                <option value="ALL" selected>Semua (CPNS + PPPK)</option>
+                <option value="2">CPNS</option>
+                <option value="3">PPPK Guru</option>
+                <option value="4">PPPK Nakes</option>
+                <option value="5">PPPK Teknis</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="sync-lookup-row">
+            <div style="flex:1">
+              <label for="syncNamaJurusanInput" class="field-label">Cari Kode Referensi Pendidikan (Opsional)</label>
+              <input
+                type="text"
+                id="syncNamaJurusanInput"
+                class="filter-input"
+                placeholder="Kosongkan untuk semua jurusan, atau ketik cth: informatika, hukum"
+              />
+            </div>
+            <button type="button" id="lookupSscasnPendidikanBtn" class="btn btn-outline">Cari Kode Jurusan</button>
+          </div>
+
+          <div id="syncPendidikanResults" class="sync-results hidden"></div>
+
+          <div class="sync-lookup-row">
+            <div style="flex:1">
+              <label for="syncKodePendInput" class="field-label">Kode Ref. Pendidikan (Opsional — kosongkan untuk tarik semua)</label>
+              <input
+                type="text"
+                id="syncKodePendInput"
+                class="filter-input"
+                placeholder="Kosong = tarik semua jurusan/pengadaan terpilih, atau isi kode (cth: 5101087)"
+              />
+            </div>
+            <button type="button" id="fetchSscasnFormasiBtn" class="btn btn-primary">Tarik Formasi SSCASN</button>
+          </div>
+        </div>
+
+        <div id="importFeedback" class="import-feedback hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelImportBtn" class="btn btn-outline">Batal</button>
+        <button type="button" id="applyImportBtn" class="btn btn-primary">Terapkan Dataset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Comparison Tray -->
+  <aside id="compareBar" class="compare-tray hidden" aria-label="Bandingkan Formasi Terpilih">
+    <div class="container compare-tray-inner">
+      <div class="compare-tray-left">
+        <div class="compare-tray-title">
+          Bandingkan Pilihan (<span id="compareCount">0</span>/4)
+        </div>
+        <div id="compareChips" class="compare-chips"></div>
+      </div>
+      <div class="compare-tray-actions">
+        <button type="button" id="clearCompareBtn" class="btn btn-outline">Kosongkan</button>
+        <button type="button" id="openCompareBtn" class="btn btn-primary">Bandingkan Sekarang</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Comparison Modal -->
+  <div id="compareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+    <div class="modal-card modal-card-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="compareTitle">Perbandingan Formasi Pilihan</h2>
+          <p class="modal-subtitle">
+            Bandingkan gaji, kuota, lokasi, tahapan seleksi, dan syarat antar formasi sebelum memilih 1 formasi di SSCASN.
+          </p>
+        </div>
+        <button type="button" class="icon-btn modal-close" id="closeCompareBtn" aria-label="Tutup perbandingan">&times;</button>
+      </div>
+      <div class="modal-body" id="compareBody"></div>
+      <div class="modal-footer">
+        <button type="button" id="clearAndCloseCompareBtn" class="btn btn-outline">Kosongkan Pilihan</button>
+        <button type="button" id="doneCompareBtn" class="btn btn-primary">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

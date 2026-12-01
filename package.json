@@ -1,0 +1,13 @@
+{
+  "name": "casn-finder",
+  "version": "1.0.0",
+  "description": "Web app pencari formasi dan instansi CASN (CPNS & PPPK) berdasarkan jurusan pendidikan dengan dropdown yang dapat diketik.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}
