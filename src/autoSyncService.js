@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { FORMASI_DATA } from '../data/formasi.js';
+import { unpackCompactDataset } from './search.js';
 import { fetchSscasnFormasi, SSCASN_2026_ENDPOINT } from './sscasnSync.js';
 
 const DEFAULT_TTL_MS = 15 * 60 * 1000; // 15 menit (selaras dengan cache portal SSCASN)
-const DEFAULT_FAILURE_BACKOFF_MS = 2 * 60 * 1000; // 2 menit jeda sebelum retry otomatis jika BKN 502
+const DEFAULT_FAILURE_BACKOFF_MS = 2 * 60 * 1000; // 2 menit jeda sebelum retry otomatis jika BKN bermasalah
 const DEFAULT_MANUAL_COOLDOWN_MS = 60 * 1000; // 1 menit jeda antar ?refresh=1 publik
 
 export function createAutoSyncService({
@@ -12,6 +13,7 @@ export function createAutoSyncService({
   failureBackoffMs = DEFAULT_FAILURE_BACKOFF_MS,
   manualRefreshCooldownMs = DEFAULT_MANUAL_COOLDOWN_MS,
   snapshotPath = '',
+  seedPath = '',
   fetchImpl = globalThis.fetch,
   endpoint2026 = SSCASN_2026_ENDPOINT,
   fallbackItems = FORMASI_DATA
@@ -30,18 +32,29 @@ export function createAutoSyncService({
     );
   }
 
-  async function readSnapshot() {
-    if (!snapshotPath) return null;
+  async function readJsonSnapshotFile(filePath) {
+    if (!filePath) return null;
     try {
-      const raw = await fs.readFile(snapshotPath, 'utf8');
+      const raw = await fs.readFile(filePath, 'utf8');
       const parsed = JSON.parse(raw);
       if (isRealLiveRecord(parsed)) {
-        return parsed;
+        const unpacked = unpackCompactDataset(parsed);
+        if (unpacked.length > 0) {
+          return {
+            ...parsed,
+            count: unpacked.length,
+            items: unpacked
+          };
+        }
       }
     } catch {
       // Snapshot belum ada atau rusak
     }
     return null;
+  }
+
+  async function readSnapshot() {
+    return (await readJsonSnapshotFile(snapshotPath)) || (await readJsonSnapshotFile(seedPath));
   }
 
   async function writeSnapshot(payload) {
@@ -58,7 +71,7 @@ export function createAutoSyncService({
     lastUpstreamAttemptAt = Date.now();
     const res = await fetchSscasnFormasi(
       { year: '2026', pengadaan: 'ALL', maxRecords: 100000 },
-      { fetchImpl, endpoint2026 }
+      { fetchImpl, endpoint2026, timeoutMs: 45000 }
     );
     if (!res.items || res.items.length === 0) {
       throw new Error('API SSCASN 2026 mengembalikan 0 formasi.');

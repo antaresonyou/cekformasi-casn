@@ -9,7 +9,8 @@ import {
   groupByInstansi,
   inferProvinceFromLocation,
   parseImportedData,
-  searchMajors
+  searchMajors,
+  unpackCompactDataset
 } from '../src/search.js';
 
 test('buildMajorOptions aggregates formasi counts and quotas accurately', () => {
@@ -189,4 +190,45 @@ test('extractAgeBounds and filterFormasi filter by usiaPelamar and provinsi accu
 
   const provinces = buildProvinceOptions(FORMASI_DATA);
   assert.ok(provinces.some((p) => p.name === 'DKI Jakarta' && p.count > 0));
+});
+
+test('unpackCompactDataset expands reqPool and supports case-insensitive major matching', () => {
+  const compact = {
+    reqPool: ['Wajib TOEFL min 450', 'IPK min 3.00'],
+    items: [
+      {
+        id: 'REAL-1',
+        i: 'Badan Gizi Nasional',
+        ki: 'Lembaga Negara',
+        j: 'PENELAAH TEKNIS KEBIJAKAN',
+        uk: 'KPPG Penajam',
+        l: 'Penajam Paser Utara',
+        p: 'Kalimantan Timur',
+        jp: 'CPNS',
+        jf: 'UMUM',
+        n: 3,
+        um: 18,
+        ux: 35,
+        gm: 6360320,
+        gx: 7700650,
+        ed: ['S-1 TEKNIK INFORMATIKA', 'S-1 AKUNTANSI'],
+        ts: ['SKD (CAT BKN)', 'SKB CAT BKN'],
+        rq: [0, 1]
+      }
+    ]
+  };
+
+  const unpacked = unpackCompactDataset(compact);
+  assert.equal(unpacked.length, 1);
+  assert.equal(unpacked[0].instansi, 'Badan Gizi Nasional');
+  assert.deepEqual(unpacked[0].persyaratan, ['Wajib TOEFL min 450', 'IPK min 3.00']);
+
+  // Case-insensitive match from quick chip ("S-1 Teknik Informatika") to uppercase BKN major
+  const matched = filterFormasi(unpacked, { selectedMajor: 'S-1 Teknik Informatika' });
+  assert.equal(matched.length, 1);
+
+  // Alias lookup works on uppercase majors
+  const majorOpts = buildMajorOptions(unpacked);
+  const byAlias = searchMajors(majorOpts, 'TI', 'Semua');
+  assert.ok(byAlias.some((m) => m.name === 'S-1 TEKNIK INFORMATIKA'));
 });

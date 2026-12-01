@@ -11,7 +11,15 @@ test('autoSyncService caches live SSCASN 2026 response and serves snapshot if BK
   let shouldFail = false;
   let fetchCalls = 0;
 
-  const mockFetch = async () => {
+  const mockFetch = async (url) => {
+    if (String(url).includes('/portal/api/event')) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [{ event_id: 'EVT-1', nama_event: 'Seleksi CASN Nasional 2026' }]
+        })
+      };
+    }
     fetchCalls += 1;
     if (shouldFail) {
       return {

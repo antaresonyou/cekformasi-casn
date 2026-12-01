@@ -50,3 +50,25 @@ test('Vercel /api/formasi handler falls back cleanly when offline and sets cache
     globalThis.fetch = originalFetch;
   }
 });
+
+test('Vercel /api/formasi handler returns cdn_snapshot when BKN events API responds', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      data: [{ event_id: 'EVT-1', nama_event: 'Seleksi CASN Nasional 2026' }]
+    })
+  });
+
+  try {
+    const res = createMockRes();
+    await formasiHandler({ url: '/api/formasi', headers: {} }, res);
+    assert.equal(res.result.statusCode, 200);
+    assert.equal(res.result.body.source, 'cdn_snapshot');
+    assert.equal(res.result.body.cdnUrl, '/data/live-2026.json');
+    assert.equal(res.result.body.events.length, 1);
+    assert.equal(res.result.headers['cache-control'], 'public, s-maxage=900, stale-while-revalidate=3600');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

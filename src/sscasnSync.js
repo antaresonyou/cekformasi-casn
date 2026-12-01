@@ -1,7 +1,9 @@
 import { inferProvinceFromLocation, parseImportedData } from './search.js';
 
 export const SSCASN_DEFAULT_BASE = 'https://api-sscasn.bkn.go.id';
-export const SSCASN_2026_ENDPOINT = 'https://api-rekrutmen.bkn.go.id/portal/api/spf';
+export const SSCASN_2026_BASE = 'https://api-rekrutmen.bkn.go.id';
+export const SSCASN_2026_EVENT_ENDPOINT = `${SSCASN_2026_BASE}/portal/api/event`;
+export const SSCASN_2026_ENDPOINT = `${SSCASN_2026_BASE}/portal/api/spf`;
 
 export const SSCASN_TINGKAT_OPTIONS = [
   { code: '15', label: 'SLTA / SMA / SMK Sederajat' },
@@ -197,10 +199,10 @@ function formatEndpointError(url, status, bodyMessage = '') {
   return `SSCASN (${url}) merespons HTTP ${status}${bodyMessage ? `: ${bodyMessage}` : ''}`;
 }
 
-async function fetchNew2026SpfRaw({ fetchImpl = globalThis.fetch, endpoint = SSCASN_2026_ENDPOINT } = {}) {
-  const res = await fetchImpl(endpoint, {
+async function fetchJsonWithError(url, { fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+  const res = await fetchImpl(url, {
     headers: buildHeaders(),
-    signal: AbortSignal.timeout(12000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
 
   let payload = null;
@@ -211,20 +213,85 @@ async function fetchNew2026SpfRaw({ fetchImpl = globalThis.fetch, endpoint = SSC
   }
 
   if (!res.ok) {
-    throw new Error(formatEndpointError(endpoint, res.status, payload?.message || ''));
+    throw new Error(formatEndpointError(url, res.status, payload?.message || ''));
   }
 
-  const list = Array.isArray(payload?.data)
-    ? payload.data
-    : Array.isArray(payload)
-      ? payload
-      : null;
+  return payload;
+}
 
-  if (!list) {
-    throw new Error(payload?.message || 'Format respons API SSCASN 2026 tidak berisi array data.');
+export async function fetchSscasn2026Events({
+  fetchImpl = globalThis.fetch,
+  eventEndpoint = SSCASN_2026_EVENT_ENDPOINT,
+  timeoutMs = 10000
+} = {}) {
+  const payload = await fetchJsonWithError(eventEndpoint, { fetchImpl, timeoutMs });
+  const events = Array.isArray(payload?.data) ? payload.data : [];
+  return events
+    .filter((ev) => ev && ev.event_id)
+    .map((ev) => ({
+      eventId: String(ev.event_id),
+      namaEvent: String(ev.nama_event || 'Seleksi CASN 2026')
+    }));
+}
+
+async function fetchNew2026SpfRaw({
+  fetchImpl = globalThis.fetch,
+  endpoint = SSCASN_2026_ENDPOINT,
+  eventEndpoint = SSCASN_2026_EVENT_ENDPOINT,
+  eventId = '',
+  timeoutMs = 35000
+} = {}) {
+  let targetEventIds = eventId ? [String(eventId)] : [];
+
+  if (targetEventIds.length === 0) {
+    try {
+      const events = await fetchSscasn2026Events({
+        fetchImpl,
+        eventEndpoint,
+        timeoutMs: Math.min(10000, timeoutMs)
+      });
+      targetEventIds = events.map((e) => e.eventId);
+    } catch (err) {
+      // Fallback to direct endpoint only if event endpoint returned 404
+      if (!/HTTP 404/.test(err?.message || '')) {
+        throw err;
+      }
+    }
   }
 
-  return list;
+  if (targetEventIds.length === 0) {
+    const payload = await fetchJsonWithError(endpoint, { fetchImpl, timeoutMs });
+    const list = Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload)
+        ? payload
+        : null;
+    if (!list) {
+      throw new Error(payload?.message || 'Format respons API SSCASN 2026 tidak berisi array data.');
+    }
+    return list;
+  }
+
+  const combined = [];
+  let lastError = null;
+  for (const id of targetEventIds) {
+    const url = `${endpoint}/${encodeURIComponent(id)}`;
+    try {
+      const payload = await fetchJsonWithError(url, { fetchImpl, timeoutMs });
+      const list = Array.isArray(payload?.data) ? payload.data : [];
+      for (const item of list) {
+        combined.push(item);
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (combined.length === 0 && lastError) {
+    throw lastError;
+  }
+
+  return combined;
 }
 
 async function fetchPendidikanSingleLevel(
@@ -286,30 +353,36 @@ async function fetchPendidikanSingleLevel(
  */
 export async function fetchSscasnPendidikan(
   { year = '2026', tingkat = '40', nama = '', limit = 100 } = {},
-  { fetchImpl = globalThis.fetch, baseUrl = SSCASN_DEFAULT_BASE, endpoint2026 = SSCASN_2026_ENDPOINT } = {}
+  {
+    fetchImpl = globalThis.fetch,
+    baseUrl = SSCASN_DEFAULT_BASE,
+    endpoint2026 = SSCASN_2026_ENDPOINT,
+    eventEndpoint2026 = SSCASN_2026_EVENT_ENDPOINT,
+    timeoutMs = 35000
+  } = {}
 ) {
   const safeYear = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
 
   if (safeYear === '2026') {
-    try {
-      const rawList = await fetchNew2026SpfRaw({ fetchImpl, endpoint: endpoint2026 });
-      const majorsSet = new Set();
-      for (const raw of rawList) {
-        for (const m of splitSscasnPendidikan(raw.nama_pendidikan || raw.pendidikan_nm || '')) {
-          majorsSet.add(m);
-        }
+    const rawList = await fetchNew2026SpfRaw({
+      fetchImpl,
+      endpoint: endpoint2026,
+      eventEndpoint: eventEndpoint2026,
+      timeoutMs
+    });
+    const majorsSet = new Set();
+    for (const raw of rawList) {
+      for (const m of splitSscasnPendidikan(raw.nama_pendidikan || raw.pendidikan_nm || '')) {
+        majorsSet.add(m);
       }
-      const q = nama.trim().toLowerCase();
-      const filtered = Array.from(majorsSet)
-        .filter((m) => (!q ? true : m.toLowerCase().includes(q)))
-        .slice(0, Number(limit) || 100)
-        .map((m) => ({ kode: m, nama: m, tingkatId: String(tingkat) }));
-
-      return { sourceUrl: endpoint2026, items: filtered };
-    } catch (err) {
-      // Fall through only if caller explicitly wants legacy; otherwise throw clear 2026 error
-      throw err;
     }
+    const q = nama.trim().toLowerCase();
+    const filtered = Array.from(majorsSet)
+      .filter((m) => (!q ? true : m.toLowerCase().includes(q)))
+      .slice(0, Number(limit) || 100)
+      .map((m) => ({ kode: m, nama: m, tingkatId: String(tingkat) }));
+
+    return { sourceUrl: endpoint2026, items: filtered };
   }
 
   const tingkatList =
@@ -418,22 +491,31 @@ export async function fetchSscasnFormasi(
     pengadaan = 'ALL',
     tingkat = 'ALL',
     nama = '',
-    maxRecords = 300,
+    eventId = '',
+    maxRecords = 50000,
     majorLabel = ''
   } = {},
   {
     fetchImpl = globalThis.fetch,
     baseUrl = SSCASN_DEFAULT_BASE,
-    endpoint2026 = SSCASN_2026_ENDPOINT
+    endpoint2026 = SSCASN_2026_ENDPOINT,
+    eventEndpoint2026 = SSCASN_2026_EVENT_ENDPOINT,
+    timeoutMs = 35000
   } = {}
 ) {
   const safeYear = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
   const safeKode = String(kodeRefPend || '').trim();
   const isAllKode = !safeKode || safeKode.toUpperCase() === 'ALL';
-  const cap = Math.min(2000, Math.max(10, Number(maxRecords) || 300));
+  const cap = Math.min(100000, Math.max(10, Number(maxRecords) || 50000));
 
   if (safeYear === '2026') {
-    const rawList = await fetchNew2026SpfRaw({ fetchImpl, endpoint: endpoint2026 });
+    const rawList = await fetchNew2026SpfRaw({
+      fetchImpl,
+      endpoint: endpoint2026,
+      eventEndpoint: eventEndpoint2026,
+      eventId,
+      timeoutMs
+    });
     let normalized = rawList.map((raw, idx) =>
       normalizeSscasnSpfItem(raw, idx, { pengadaanLabel: 'CPNS', majorLabel })
     );

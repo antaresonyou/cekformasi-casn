@@ -16,7 +16,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 const ADMIN_REFRESH_TOKEN = process.env.REFRESH_ADMIN_TOKEN || '';
 
 const autoSync = createAutoSyncService({
-  snapshotPath: path.join(__rootDir, 'data', 'live-cache.json')
+  snapshotPath: path.join(__rootDir, 'data', 'live-cache.json'),
+  seedPath: path.join(__rootDir, 'data', 'live-2026.json')
 });
 
 const MIME_TYPES = {

@@ -41,17 +41,31 @@ export function formatRupiah(amount) {
   }).format(num);
 }
 
+function buildNormalizedAliasLookup(aliasesMap = MAJOR_ALIASES) {
+  const lookup = new Map();
+  for (const [k, list] of Object.entries(aliasesMap || {})) {
+    lookup.set(normalizeText(k), list);
+  }
+  return lookup;
+}
+
+const NORMALIZED_MAJOR_ALIASES = buildNormalizedAliasLookup(MAJOR_ALIASES);
+
 /**
  * Bangun daftar jurusan unik lengkap dengan jumlah formasi, kuota, dan instansi.
  */
 export function buildMajorOptions(formasiList, aliasesMap = MAJOR_ALIASES) {
   const map = new Map();
+  const aliasLookup = aliasesMap === MAJOR_ALIASES
+    ? NORMALIZED_MAJOR_ALIASES
+    : buildNormalizedAliasLookup(aliasesMap);
 
   for (const item of formasiList) {
     const majors = Array.isArray(item.pendidikan) ? item.pendidikan : [];
     for (const rawMajor of majors) {
       const name = String(rawMajor || '').trim();
       if (!name) continue;
+      const normKey = normalizeText(name);
       if (!map.has(name)) {
         map.set(name, {
           name,
@@ -60,7 +74,7 @@ export function buildMajorOptions(formasiList, aliasesMap = MAJOR_ALIASES) {
           formasiCount: 0,
           totalKuota: 0,
           instansiSet: new Set(),
-          aliases: aliasesMap[name] || []
+          aliases: aliasesMap[name] || aliasLookup.get(normKey) || []
         });
       }
       const entry = map.get(name);
@@ -271,18 +285,21 @@ export function filterFormasi(formasiList, criteria = {}) {
   } = criteria;
 
   const targetMajor = String(selectedMajor || '').trim();
+  const normTargetMajor = targetMajor ? normalizeText(targetMajor) : '';
   const freeMajorQuery = !targetMajor ? normalizeText(majorQuery) : '';
   const normKeyword = normalizeText(keyword);
 
   const filtered = formasiList.filter((item) => {
     const majors = Array.isArray(item.pendidikan) ? item.pendidikan : [];
 
-    if (targetMajor) {
-      if (!majors.includes(targetMajor)) return false;
+    if (normTargetMajor) {
+      if (!majors.some((m) => normalizeText(m) === normTargetMajor)) return false;
     } else if (freeMajorQuery) {
       const matchesAnyMajor = majors.some((m) => {
         const normM = normalizeText(m);
-        const aliases = (MAJOR_ALIASES[m] || []).map((a) => normalizeText(a));
+        const aliases = (MAJOR_ALIASES[m] || NORMALIZED_MAJOR_ALIASES.get(normM) || []).map((a) =>
+          normalizeText(a)
+        );
         return (
           normM.includes(freeMajorQuery) ||
           aliases.some((a) => a === freeMajorQuery || (freeMajorQuery.length >= 3 && a.includes(freeMajorQuery)))
@@ -597,4 +614,46 @@ export function parseImportedData(rawText) {
   }
 
   return records;
+}
+
+/**
+ * Ekspansi format snapshot kompak (`data/live-2026.json` dengan `reqPool`) ke objek formasi standar.
+ */
+export function unpackCompactDataset(payload) {
+  if (!payload || !Array.isArray(payload.items)) return [];
+  const pool = Array.isArray(payload.reqPool) ? payload.reqPool : null;
+
+  return payload.items.map((raw) => {
+    if (raw.instansi && raw.jabatan) {
+      return raw;
+    }
+    const persyaratan = pool && Array.isArray(raw.rq)
+      ? raw.rq.map((idx) => pool[idx]).filter(Boolean)
+      : Array.isArray(raw.persyaratan)
+        ? raw.persyaratan
+        : [];
+
+    return {
+      id: raw.id,
+      instansi: raw.i || 'Instansi SSCASN',
+      kategoriInstansi: raw.ki || 'Lembaga Negara',
+      kodeInstansi: raw.kd || '-',
+      jabatan: raw.j || 'Jabatan CASN',
+      unitKerja: raw.uk || raw.l || 'Indonesia',
+      lokasi: raw.l || 'Indonesia',
+      provinsi: raw.p || 'Nasional / Regional',
+      jenisPengadaan: raw.jp || 'CPNS',
+      jenisFormasi: raw.jf || 'UMUM',
+      jumlahFormasi: Number(raw.n || 1) || 1,
+      usiaMin: Number(raw.um || 0) || 0,
+      usiaMax: Number(raw.ux || 0) || 0,
+      gajiMin: Number(raw.gm || 0) || 0,
+      gajiMax: Number(raw.gx || 0) || 0,
+      pendidikan: Array.isArray(raw.ed) && raw.ed.length > 0 ? raw.ed : ['Lihat detail di SSCASN'],
+      tahapanSeleksi: Array.isArray(raw.ts) && raw.ts.length > 0 ? raw.ts : ['SKD (CAT BKN)', 'SKB CAT BKN'],
+      persyaratan,
+      deskripsi: raw.d || `Formasi SSCASN 2026 — ${raw.j || ''} pada ${raw.i || ''}.`,
+      portalUrl: raw.u || 'https://sscasn.bkn.go.id'
+    };
+  });
 }

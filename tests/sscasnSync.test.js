@@ -96,9 +96,17 @@ test('fetchSscasnFormasi paginates /portal/spf and normalizes items', async () =
   assert.deepEqual(res.items[0].pendidikan, ['S-1 Teknik Informatika']);
 });
 
-test('fetchSscasnFormasi supports All 2026 mode via api-rekrutmen.bkn.go.id schema', async () => {
+test('fetchSscasnFormasi supports 2-step 2026 event + spf/{event_id} API', async () => {
   const mockFetch = async (url) => {
-    assert.equal(url, 'https://api-rekrutmen.bkn.go.id/portal/api/spf');
+    if (url === 'https://api-rekrutmen.bkn.go.id/portal/api/event') {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [{ event_id: 'EVT-2026', nama_event: 'Seleksi CASN Nasional 2026' }]
+        })
+      };
+    }
+    assert.equal(url, 'https://api-rekrutmen.bkn.go.id/portal/api/spf/EVT-2026');
     return {
       ok: true,
       json: async () => ({

@@ -10,13 +10,16 @@ import {
   groupByInstansi,
   normalizeText,
   parseImportedData,
-  searchMajors
+  searchMajors,
+  unpackCompactDataset
 } from './search.js';
 
 const STORAGE_SAVED_KEY = 'casn_finder_saved_ids_v1';
 const STORAGE_COMPARE_KEY = 'casn_finder_compare_ids_v1';
 const STORAGE_CUSTOM_DATA_KEY = 'casn_finder_custom_data_v1';
 const PAGE_SIZE = 30;
+const MAX_DROPDOWN_OPTIONS = 80;
+const JOBS_PER_INSTANSI_PREVIEW = 8;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -206,8 +209,16 @@ const el = {
   doneCompareBtn: document.getElementById('doneCompareBtn')
 };
 
+let cachedMajorDatasetRef = null;
+let cachedMajorOptionsList = [];
+const expandedInstansiSet = new Set();
+
 function getMajorOptions() {
-  return buildMajorOptions(state.dataset);
+  if (cachedMajorDatasetRef !== state.dataset) {
+    cachedMajorDatasetRef = state.dataset;
+    cachedMajorOptionsList = buildMajorOptions(state.dataset);
+  }
+  return cachedMajorOptionsList;
 }
 
 function renderProvinceFilterOptions() {
@@ -340,21 +351,21 @@ function renderDatasetBanner() {
   el.resetDatasetBtn.classList.add('hidden');
   el.refreshLiveBtn.classList.remove('hidden');
 
-  const { status, fetchedAt } = state.syncMeta;
+  const { status, fetchedAt, liveError } = state.syncMeta;
   if (status === 'syncing') {
-    el.datasetBadge.textContent = `Menyinkronkan SSCASN 2026... (${state.dataset.length} Formasi)`;
+    el.datasetBadge.textContent = `Menyinkronkan SSCASN 2026... (${state.dataset.length.toLocaleString('id-ID')} Formasi)`;
     el.dataNoticeText.textContent = 'Sedang mengecek pembaruan data live dari server resmi SSCASN 2026...';
   } else if (status === 'live') {
-    const timeText = fetchedAt ? ` • Terakhir sinkron ${formatSyncTime(fetchedAt)}` : '';
-    el.datasetBadge.textContent = `Live SSCASN 2026 (${state.dataset.length} Formasi • ${instansiCount} Instansi)`;
-    el.dataNoticeText.textContent = `Menampilkan data resmi SSCASN 2026 (${state.dataset.length} formasi aktif${timeText}) — otomatis tersimpan hingga sinkron berikutnya.`;
+    const timeText = fetchedAt ? ` • Sinkron ${formatSyncTime(fetchedAt)}` : '';
+    el.datasetBadge.textContent = `Live SSCASN 2026 (${state.dataset.length.toLocaleString('id-ID')} Formasi • ${instansiCount} Instansi)`;
+    el.dataNoticeText.textContent = `Menampilkan data resmi SSCASN 2026 (${state.dataset.length.toLocaleString('id-ID')} formasi aktif${timeText}).`;
   } else if (status === 'snapshot') {
     const timeText = fetchedAt ? ` (${formatSyncTime(fetchedAt)})` : '';
-    el.datasetBadge.textContent = `Tersimpan SSCASN 2026 (${state.dataset.length} Formasi • ${instansiCount} Instansi)`;
-    el.dataNoticeText.textContent = `Menampilkan data live SSCASN 2026 terakhir yang tersimpan${timeText} — tetap aman dipakai meski server BKN sedang gangguan.`;
+    el.datasetBadge.textContent = `Data SSCASN 2026 (${state.dataset.length.toLocaleString('id-ID')} Formasi • ${instansiCount} Instansi)`;
+    el.dataNoticeText.textContent = `Menampilkan snapshot resmi SSCASN 2026${timeText} — tetap tersimpan aman hingga pembaruan berikutnya.`;
   } else if (status === 'fallback') {
     el.datasetBadge.textContent = `Dataset Referensi Siaga (${state.dataset.length} Formasi • ${instansiCount} Instansi)`;
-    el.dataNoticeText.textContent = `Server SSCASN 2026 sedang gangguan sementara (HTTP 502). Menampilkan ${state.dataset.length} formasi referensi hingga sinkronisasi live pertama berhasil.`;
+    el.dataNoticeText.textContent = `Sinkronisasi live SSCASN 2026 belum berhasil (${liveError || 'server BKN belum merespons'}). Menampilkan ${state.dataset.length} formasi referensi siaga.`;
   } else {
     el.datasetBadge.textContent = `Dataset Simulasi Referensi (${state.dataset.length} Formasi • ${instansiCount} Instansi)`;
     el.dataNoticeText.textContent = SAMPLE_META.note;
@@ -363,12 +374,34 @@ function renderDatasetBanner() {
 
 let savedBrowserLiveSnapshot = null;
 
+async function loadStaticLive2026Snapshot() {
+  try {
+    const res = await fetch('/data/live-2026.json');
+    if (!res.ok) return null;
+    const payload = await res.json();
+    const items = unpackCompactDataset(payload);
+    if (items.length === 0) return null;
+    return {
+      fetchedAt: payload.fetchedAt || new Date().toISOString(),
+      items
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function autoSyncLiveData({ forceRefresh = false } = {}) {
   if (state.isCustomDataset && !forceRefresh) return;
 
-  state.syncMeta = { ...state.syncMeta, status: 'syncing' };
+  const hasCurrentRealData =
+    (state.syncMeta.status === 'live' || state.syncMeta.status === 'snapshot') &&
+    savedBrowserLiveSnapshot?.items?.length > 0;
+
+  if (!hasCurrentRealData) {
+    state.syncMeta = { ...state.syncMeta, status: 'syncing' };
+    renderDatasetBanner();
+  }
   el.refreshLiveBtn.disabled = true;
-  renderDatasetBanner();
 
   try {
     const url = forceRefresh ? '/api/formasi?refresh=1' : '/api/formasi';
@@ -378,6 +411,29 @@ async function autoSyncLiveData({ forceRefresh = false } = {}) {
     }
     const payload = await res.json();
     const items = Array.isArray(payload?.items) ? payload.items : [];
+
+    if (payload.source === 'cdn_snapshot') {
+      if (!savedBrowserLiveSnapshot?.items?.length) {
+        const cdnData = await loadStaticLive2026Snapshot();
+        if (cdnData) {
+          savedBrowserLiveSnapshot = cdnData;
+          state.dataset = cdnData.items;
+        }
+      }
+      if (savedBrowserLiveSnapshot?.items?.length > 0) {
+        state.isCustomDataset = false;
+        state.syncMeta = {
+          status: 'live',
+          fetchedAt: savedBrowserLiveSnapshot.fetchedAt,
+          liveError: ''
+        };
+        renderProvinceFilterOptions();
+        renderDatasetBanner();
+        renderComboboxDropdown();
+        renderAllResults();
+        return;
+      }
+    }
 
     const isRealSync =
       (payload.source === 'sscasn_live' ||
@@ -412,6 +468,7 @@ async function autoSyncLiveData({ forceRefresh = false } = {}) {
       };
     }
 
+    renderProvinceFilterOptions();
     renderDatasetBanner();
     renderComboboxDropdown();
     renderAllResults();
@@ -461,35 +518,44 @@ function renderComboboxDropdown() {
     return;
   }
 
-  if (state.highlightedIndex >= matches.length) {
+  const visibleMatches = matches.slice(0, MAX_DROPDOWN_OPTIONS);
+
+  if (state.highlightedIndex >= visibleMatches.length) {
     state.highlightedIndex = 0;
   }
 
-  el.majorListbox.innerHTML = matches
-    .map((m, idx) => {
-      const isSelected = state.selectedMajor === m.name;
-      const isActive = idx === state.highlightedIndex;
-      const classes = ['combobox-option'];
-      if (isSelected) classes.push('selected');
-      if (isActive) classes.push('active');
+  const extraCount = matches.length - visibleMatches.length;
+  const overflowNote =
+    extraCount > 0
+      ? `<li class="combobox-empty" style="padding:8px 12px;border-top:1px solid var(--border)">Menampilkan ${visibleMatches.length} dari ${matches.length.toLocaleString('id-ID')} jurusan. Ketik nama jurusan untuk mempersempit.</li>`
+      : '';
 
-      return `
-        <li
-          class="${classes.join(' ')}"
-          role="option"
-          aria-selected="${isSelected ? 'true' : 'false'}"
-          data-major="${escapeHtml(m.name)}"
-          data-index="${idx}"
-        >
-          <span class="option-main">
-            <span class="option-jenjang">${escapeHtml(m.jenjang)}</span>
-            <span class="option-name">${highlightMatch(m.name, queryForList)}</span>
-          </span>
-          <span class="option-meta">${m.instansiCount} instansi &middot; ${m.totalKuota} kuota</span>
-        </li>
-      `;
-    })
-    .join('');
+  el.majorListbox.innerHTML =
+    visibleMatches
+      .map((m, idx) => {
+        const isSelected = normalizeText(state.selectedMajor) === normalizeText(m.name);
+        const isActive = idx === state.highlightedIndex;
+        const classes = ['combobox-option'];
+        if (isSelected) classes.push('selected');
+        if (isActive) classes.push('active');
+
+        return `
+          <li
+            class="${classes.join(' ')}"
+            role="option"
+            aria-selected="${isSelected ? 'true' : 'false'}"
+            data-major="${escapeHtml(m.name)}"
+            data-index="${idx}"
+          >
+            <span class="option-main">
+              <span class="option-jenjang">${escapeHtml(m.jenjang)}</span>
+              <span class="option-name">${highlightMatch(m.name, queryForList)}</span>
+            </span>
+            <span class="option-meta">${m.instansiCount} instansi &middot; ${m.totalKuota.toLocaleString('id-ID')} kuota</span>
+          </li>
+        `;
+      })
+      .join('') + overflowNote;
 
   if (state.highlightedIndex >= 0) {
     const activeEl = el.majorListbox.querySelector(`[data-index="${state.highlightedIndex}"]`);
@@ -500,9 +566,13 @@ function renderComboboxDropdown() {
 }
 
 function selectMajor(majorName) {
-  state.selectedMajor = majorName;
-  state.majorQuery = majorName;
-  el.majorInput.value = majorName;
+  const normInput = normalizeText(majorName);
+  const canonical = getMajorOptions().find((m) => normalizeText(m.name) === normInput);
+  const finalName = canonical ? canonical.name : majorName;
+
+  state.selectedMajor = finalName;
+  state.majorQuery = finalName;
+  el.majorInput.value = finalName;
   state.dropdownOpen = false;
   state.highlightedIndex = -1;
   state.visibleLimit = PAGE_SIZE;
@@ -535,7 +605,7 @@ function pengadaanBadgeClass(jenis) {
 }
 
 function isMajorMatched(majorName) {
-  if (state.selectedMajor) return majorName === state.selectedMajor;
+  if (state.selectedMajor) return normalizeText(majorName) === normalizeText(state.selectedMajor);
   const q = normalizeText(state.majorQuery);
   if (!q) return false;
   return normalizeText(majorName).includes(q);
@@ -656,7 +726,12 @@ function renderInstansiView(filteredList) {
           ? `${formatRupiah(group.gajiMin)} – ${formatRupiah(group.gajiMax)}`
           : 'Sesuai standar instansi';
 
-      const jobsHtml = group.items
+      const isExpanded = expandedInstansiSet.has(group.instansi);
+      const visibleJobs = isExpanded
+        ? group.items.slice(0, 60)
+        : group.items.slice(0, JOBS_PER_INSTANSI_PREVIEW);
+
+      const jobsHtml = visibleJobs
         .map((item) => {
           const saved = state.savedIds.has(item.id);
           const compared = state.compareIds.includes(item.id);
@@ -721,6 +796,11 @@ function renderInstansiView(filteredList) {
 
           <div class="instansi-jobs">
             ${jobsHtml}
+            ${
+              group.items.length > visibleJobs.length
+                ? `<button type="button" class="btn btn-outline" data-action="expand-instansi" data-instansi="${escapeHtml(group.instansi)}">Lihat lebih banyak jabatan (${visibleJobs.length} dari ${group.items.length.toLocaleString('id-ID')})</button>`
+                : ''
+            }
           </div>
 
           <div class="card-actions">
@@ -1284,7 +1364,10 @@ el.majorInput.addEventListener('input', (e) => {
 el.majorInput.addEventListener('keydown', (e) => {
   const queryForList =
     state.selectedMajor && el.majorInput.value === state.selectedMajor ? '' : state.majorQuery;
-  const matches = searchMajors(getMajorOptions(), queryForList, state.jenjang);
+  const matches = searchMajors(getMajorOptions(), queryForList, state.jenjang).slice(
+    0,
+    MAX_DROPDOWN_OPTIONS
+  );
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
@@ -1439,6 +1522,10 @@ el.resultsContainer.addEventListener('click', (e) => {
   if (action === 'toggle-compare' && id) toggleCompare(id);
   if (action === 'load-more') {
     state.visibleLimit += PAGE_SIZE;
+    renderAllResults();
+  }
+  if (action === 'expand-instansi' && btn.dataset.instansi) {
+    expandedInstansiSet.add(btn.dataset.instansi);
     renderAllResults();
   }
   if (action === 'compare-saved') {
@@ -1736,12 +1823,21 @@ async function bootstrapApp() {
   renderAllResults();
 
   if (!state.isCustomDataset) {
-    savedBrowserLiveSnapshot = await loadBrowserLiveSnapshot();
-    if (savedBrowserLiveSnapshot?.items?.length > 0) {
-      state.dataset = savedBrowserLiveSnapshot.items;
+    // 1) Muat data SSCASN 2026 dari CDN statis (/data/live-2026.json) atau IndexedDB secepat mungkin
+    const staticSnapshot = await loadStaticLive2026Snapshot();
+    const browserSnapshot = await loadBrowserLiveSnapshot();
+
+    const chosenSnapshot =
+      staticSnapshot && (!browserSnapshot || new Date(staticSnapshot.fetchedAt) >= new Date(browserSnapshot.fetchedAt))
+        ? staticSnapshot
+        : browserSnapshot;
+
+    if (chosenSnapshot?.items?.length > 0) {
+      savedBrowserLiveSnapshot = chosenSnapshot;
+      state.dataset = chosenSnapshot.items;
       state.syncMeta = {
         status: 'snapshot',
-        fetchedAt: savedBrowserLiveSnapshot.fetchedAt,
+        fetchedAt: chosenSnapshot.fetchedAt,
         liveError: ''
       };
       renderProvinceFilterOptions();
@@ -1749,6 +1845,7 @@ async function bootstrapApp() {
       renderComboboxDropdown();
       renderAllResults();
     }
+
     await autoSyncLiveData();
     renderProvinceFilterOptions();
   }
